@@ -1,0 +1,741 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model audit_log {
+  id            String      @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  restaurant_id String      @db.Uuid
+  actor_id      String?     @db.Uuid
+  action        String      @db.VarChar(100)
+  entity_type   String      @db.VarChar(100)
+  entity_id     String?     @db.Uuid
+  old_values    Json?
+  new_values    Json?
+  reason        String?
+  created_at    DateTime?   @default(now()) @db.Timestamptz(6)
+  restaurants   restaurants @relation(fields: [restaurant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([entity_type, entity_id], map: "idx_audit_log_entity")
+  @@index([restaurant_id], map: "idx_audit_log_restaurant")
+}
+
+model branches {
+  id            String      @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  restaurant_id String      @db.Uuid
+  branch_code   String      @unique @db.VarChar(50)
+  name          String      @db.VarChar(255)
+  city          String      @db.VarChar(100)
+  phone         String?     @db.VarChar(20)
+  is_active     Boolean?    @default(true)
+  created_at    DateTime?   @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime?   @default(now()) @db.Timestamptz(6)
+  restaurants   restaurants @relation(fields: [restaurant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tables        tables[]
+
+  @@index([restaurant_id], map: "idx_branches_restaurant")
+}
+
+model customer_merge_history {
+  id                   String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  master_customer_id   String    @db.Uuid
+  merged_customer_id   String    @db.Uuid
+  merged_customer_data Json
+  merge_reason         String?
+  merged_by            String?   @db.Uuid
+  merged_at            DateTime? @default(now()) @db.Timestamptz(6)
+  customers            customers @relation(fields: [master_customer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model customers {
+  id                     String                   @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  restaurant_id          String                   @db.Uuid
+  legacy_customer_id     String?                  @db.VarChar(50)
+  customer_number        String                   @unique @db.VarChar(50)
+  full_name              String                   @db.VarChar(255)
+  email                  String?                  @db.VarChar(255)
+  mobile                 String?                  @db.VarChar(20)
+  mobile_verified        Boolean?                 @default(false)
+  email_verified         Boolean?                 @default(false)
+  date_of_birth          DateTime?                @db.Date
+  city                   String?                  @db.VarChar(100)
+  state                  String?                  @db.VarChar(100)
+  postal_code            String?                  @db.VarChar(20)
+  customer_segment       String?                  @db.VarChar(50)
+  customer_tier          String?                  @default("Standard") @db.VarChar(20)
+  lead_source            String?                  @db.VarChar(100)
+  preferred_cuisine      String?                  @db.VarChar(100)
+  first_visit_date       DateTime?                @db.Date
+  last_visit_date        DateTime?                @db.Date
+  visit_count            Int?                     @default(0)
+  total_spend_amount     Decimal?                 @default(0.00) @db.Decimal(12, 2)
+  average_bill_amount    Decimal?                 @default(0.00) @db.Decimal(12, 2)
+  status                 String?                  @default("Active") @db.VarChar(50)
+  lifecycle_stage        String?                  @db.VarChar(50)
+  marketing_opt_in       Boolean?                 @default(true)
+  sms_opt_in             Boolean?                 @default(true)
+  email_opt_in           Boolean?                 @default(true)
+  data_quality_issues    String[]
+  duplicate_group_key    String?                  @db.VarChar(100)
+  migration_action       String?                  @db.VarChar(50)
+  is_duplicate           Boolean?                 @default(false)
+  master_customer_id     String?                  @db.Uuid
+  notes                  String?
+  is_deleted             Boolean?                 @default(false)
+  created_at             DateTime?                @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime?                @default(now()) @db.Timestamptz(6)
+  password_hash          String?                  @db.VarChar(255)
+  customer_addresses     customer_addresses[]
+  customer_complaints    customer_complaints[]
+  customer_merge_history customer_merge_history[]
+  customers              customers?               @relation("customersTocustomers", fields: [master_customer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  other_customers        customers[]              @relation("customersTocustomers")
+  restaurants            restaurants              @relation(fields: [restaurant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  orders                 orders[]
+  payments               payments[]
+  reservations           reservations[]
+  review_reminders       review_reminders[]
+  reviews                reviews[]
+
+  @@index([duplicate_group_key], map: "idx_customers_duplicate_group", where: raw("(duplicate_group_key IS NOT NULL)"))
+  @@index([email], map: "idx_customers_email", where: raw("(email IS NOT NULL)"))
+  @@index([legacy_customer_id], map: "idx_customers_legacy_id")
+  @@index([mobile], map: "idx_customers_mobile", where: raw("(mobile IS NOT NULL)"))
+  @@index([restaurant_id], map: "idx_customers_restaurant", where: raw("(is_deleted = false)"))
+  @@index([customer_segment], map: "idx_customers_segment")
+  @@index([status], map: "idx_customers_status")
+}
+
+model customisation_groups {
+  id                    String                  @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  menu_item_id          String                  @db.Uuid
+  group_name            String                  @db.VarChar(255)
+  type                  String                  @db.VarChar(50)
+  is_required           Boolean?                @default(false)
+  display_order         Int?                    @default(0)
+  menu_items            menu_items              @relation(fields: [menu_item_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  customisation_options customisation_options[]
+}
+
+model customisation_options {
+  id                   String               @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  group_id             String               @db.Uuid
+  label                String               @db.VarChar(255)
+  price_delta          Decimal?             @default(0.00) @db.Decimal(10, 2)
+  is_default           Boolean?             @default(false)
+  display_order        Int?                 @default(0)
+  customisation_groups customisation_groups @relation(fields: [group_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model item_pairings {
+  id                                                  String     @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  item_id                                             String     @db.Uuid
+  paired_item_id                                      String     @db.Uuid
+  menu_items_item_pairings_item_idTomenu_items        menu_items @relation("item_pairings_item_idTomenu_items", fields: [item_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  menu_items_item_pairings_paired_item_idTomenu_items menu_items @relation("item_pairings_paired_item_idTomenu_items", fields: [paired_item_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([item_id, paired_item_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model item_reviews {
+  id           String     @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  review_id    String     @db.Uuid
+  menu_item_id String     @db.Uuid
+  stars        Decimal    @db.Decimal(2, 1)
+  comment      String?
+  created_at   DateTime?  @default(now()) @db.Timestamptz(6)
+  menu_items   menu_items @relation(fields: [menu_item_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  reviews      reviews    @relation(fields: [review_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model legacy_data_staging {
+  id                   String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  legacy_customer_id   String?   @db.VarChar(50)
+  customer_name        String?   @db.VarChar(255)
+  mobile               String?   @db.VarChar(20)
+  email                String?   @db.VarChar(255)
+  city                 String?   @db.VarChar(100)
+  branch_name          String?   @db.VarChar(255)
+  customer_segment     String?   @db.VarChar(100)
+  lead_source          String?   @db.VarChar(100)
+  preferred_cuisine    String?   @db.VarChar(100)
+  first_visit_date     DateTime? @db.Date
+  last_visit_date      DateTime? @db.Date
+  visit_count          Int?
+  average_bill_amount  Decimal?  @db.Decimal(12, 2)
+  total_spend          Decimal?  @db.Decimal(12, 2)
+  old_crm_status       String?   @db.VarChar(100)
+  duplicate_group_key  String?   @db.VarChar(100)
+  data_quality_issue   String?
+  migration_action     String?   @db.VarChar(100)
+  is_processed         Boolean?  @default(false)
+  processing_status    String?   @db.VarChar(50)
+  processing_errors    String[]
+  migrated_customer_id String?   @db.Uuid
+  imported_at          DateTime? @default(now()) @db.Timestamptz(6)
+  processed_at         DateTime? @db.Timestamptz(6)
+
+  @@index([duplicate_group_key], map: "idx_staging_duplicate_group")
+  @@index([is_processed], map: "idx_staging_processed")
+}
+
+model menu_categories {
+  id            String       @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  restaurant_id String       @db.Uuid
+  name          String       @db.VarChar(255)
+  display_order Int?         @default(0)
+  is_active     Boolean?     @default(true)
+  created_at    DateTime?    @default(now()) @db.Timestamptz(6)
+  restaurants   restaurants  @relation(fields: [restaurant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  menu_items    menu_items[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model menu_items {
+  id                                                     String                 @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  restaurant_id                                          String                 @db.Uuid
+  category_id                                            String?                @db.Uuid
+  item_code                                              String?                @unique @db.VarChar(50)
+  name                                                   String                 @db.VarChar(255)
+  description                                            String?
+  price                                                  Decimal                @db.Decimal(10, 2)
+  photo_urls                                             String[]
+  calorie_count                                          Int?
+  portion_info                                           String?                @db.VarChar(255)
+  ingredients                                            String[]
+  allergens                                              String[]
+  is_veg                                                 Boolean?               @default(false)
+  is_vegan                                               Boolean?               @default(false)
+  spice_level                                            String?                @db.VarChar(50)
+  has_customisation                                      Boolean?               @default(false)
+  stock_qty                                              Int?                   @default(0)
+  available_from                                         DateTime?              @db.Time(6)
+  available_until                                        DateTime?              @db.Time(6)
+  is_available                                           Boolean?               @default(true)
+  is_featured                                            Boolean?               @default(false)
+  is_bestseller                                          Boolean?               @default(false)
+  average_rating                                         Decimal?               @default(0.00) @db.Decimal(3, 2)
+  total_reviews                                          Int?                   @default(0)
+  total_orders                                           Int?                   @default(0)
+  is_active                                              Boolean?               @default(true)
+  is_deleted                                             Boolean?               @default(false)
+  created_at                                             DateTime?              @default(now()) @db.Timestamptz(6)
+  updated_at                                             DateTime?              @default(now()) @db.Timestamptz(6)
+  customisation_groups                                   customisation_groups[]
+  item_pairings_item_pairings_item_idTomenu_items        item_pairings[]        @relation("item_pairings_item_idTomenu_items")
+  item_pairings_item_pairings_paired_item_idTomenu_items item_pairings[]        @relation("item_pairings_paired_item_idTomenu_items")
+  item_reviews                                           item_reviews[]
+  menu_categories                                        menu_categories?       @relation(fields: [category_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  restaurants                                            restaurants            @relation(fields: [restaurant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  order_items                                            order_items[]
+
+  @@index([is_active, is_available], map: "idx_menu_items_active")
+  @@index([category_id], map: "idx_menu_items_category")
+  @@index([restaurant_id], map: "idx_menu_items_restaurant", where: raw("(is_deleted = false)"))
+}
+
+model migration_log {
+  id                 String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  migration_batch    String    @db.VarChar(100)
+  migration_type     String    @db.VarChar(100)
+  total_records      Int?
+  successful_records Int?
+  failed_records     Int?
+  status             String?   @db.VarChar(50)
+  started_at         DateTime? @default(now()) @db.Timestamptz(6)
+  completed_at       DateTime? @db.Timestamptz(6)
+  error_summary      String?
+}
+
+model notifications {
+  id            String      @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  restaurant_id String      @db.Uuid
+  recipient_id  String?     @db.Uuid
+  type          String      @db.VarChar(100)
+  title         String      @db.VarChar(255)
+  message       String
+  severity      String?     @default("info") @db.VarChar(50)
+  is_read       Boolean?    @default(false)
+  created_at    DateTime?   @default(now()) @db.Timestamptz(6)
+  restaurants   restaurants @relation(fields: [restaurant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model order_items {
+  id                  String      @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  order_id            String      @db.Uuid
+  menu_item_id        String?     @db.Uuid
+  item_name           String      @db.VarChar(255)
+  quantity            Int
+  unit_price          Decimal     @db.Decimal(10, 2)
+  line_total          Decimal     @db.Decimal(12, 2)
+  customisations_json Json?
+  chef_note           String?
+  item_status         String?     @default("pending") @db.VarChar(50)
+  created_at          DateTime?   @default(now()) @db.Timestamptz(6)
+  is_instant_addon    Boolean?    @default(false)
+  added_at            DateTime?   @db.Timestamptz(6)
+  menu_items          menu_items? @relation(fields: [menu_item_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  orders              orders      @relation(fields: [order_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([order_id], map: "idx_order_items_order")
+}
+
+model orders {
+  id                       String                @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  restaurant_id            String                @db.Uuid
+  reservation_id           String?               @db.Uuid
+  table_id                 String?               @db.Uuid
+  customer_id              String?               @db.Uuid
+  order_number             String                @unique @db.VarChar(50)
+  external_order_id        String?               @db.VarChar(255)
+  order_type               String                @db.VarChar(50)
+  channel                  String                @db.VarChar(50)
+  actor_id                 String?               @db.Uuid
+  guest_name               String?               @db.VarChar(255)
+  guest_phone              String?               @db.VarChar(20)
+  status                   String?               @default("received") @db.VarChar(50)
+  payment_status           String?               @default("pending") @db.VarChar(50)
+  ordered_at               DateTime?             @default(now()) @db.Timestamptz(6)
+  preparing_at             DateTime?             @db.Timestamptz(6)
+  ready_at                 DateTime?             @db.Timestamptz(6)
+  served_at                DateTime?             @db.Timestamptz(6)
+  subtotal_amount          Decimal               @default(0.00) @db.Decimal(12, 2)
+  tax_amount               Decimal?              @default(0.00) @db.Decimal(12, 2)
+  total_amount             Decimal               @default(0.00) @db.Decimal(12, 2)
+  payment_method           String?               @db.VarChar(50)
+  chef_note                String?
+  created_at               DateTime?             @default(now()) @db.Timestamptz(6)
+  updated_at               DateTime?             @default(now()) @db.Timestamptz(6)
+  session_id               String?               @db.Uuid
+  member_id                String?               @db.VarChar(50)
+  is_session_order         Boolean?              @default(false)
+  discount_percent         Decimal?              @default(0.00) @db.Decimal(5, 2)
+  delivery_address         String?
+  delivery_instructions    String?
+  estimated_delivery_time  DateTime?             @db.Timestamptz(6)
+  actual_delivery_time     DateTime?             @db.Timestamptz(6)
+  delivery_charge          Decimal?              @default(0) @db.Decimal(10, 2)
+  tracking_url             String?               @db.VarChar(500)
+  is_instant_addon_allowed Boolean?              @default(true)
+  accepted_by_id           String?               @db.Uuid
+  prepared_by_id           String?               @db.Uuid
+  served_by_id             String?               @db.Uuid
+  review_requested_at      DateTime?             @db.Timestamptz(6)
+  customer_complaints      customer_complaints[]
+  order_items              order_items[]
+  customers                customers?            @relation(fields: [customer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  reservations             reservations?         @relation(fields: [reservation_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  restaurants              restaurants           @relation(fields: [restaurant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  table_sessions           table_sessions?       @relation(fields: [session_id], references: [id], onUpdate: NoAction)
+  tables                   tables?               @relation(fields: [table_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  payments                 payments[]
+  review_reminders         review_reminders[]
+  reviews                  reviews[]
+
+  @@index([channel], map: "idx_orders_channel")
+  @@index([customer_id], map: "idx_orders_customer")
+  @@index([ordered_at], map: "idx_orders_date", where: raw("(ordered_at IS NOT NULL)"))
+  @@index([restaurant_id], map: "idx_orders_restaurant")
+  @@index([status], map: "idx_orders_status")
+  @@index([member_id], map: "idx_orders_member", where: raw("(member_id IS NOT NULL)"))
+  @@index([session_id], map: "idx_orders_session", where: raw("(session_id IS NOT NULL)"))
+  @@index([session_id, status], map: "idx_orders_session_status", where: raw("(session_id IS NOT NULL)"))
+  @@index([estimated_delivery_time], map: "idx_orders_delivery_time", where: raw("(estimated_delivery_time IS NOT NULL)"))
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model payments {
+  id             String      @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  restaurant_id  String      @db.Uuid
+  order_id       String      @db.Uuid
+  customer_id    String?     @db.Uuid
+  payment_number String      @unique @db.VarChar(50)
+  amount         Decimal     @db.Decimal(12, 2)
+  method         String      @db.VarChar(50)
+  reference_id   String?     @db.VarChar(255)
+  status         String?     @default("pending") @db.VarChar(50)
+  initiated_at   DateTime?   @default(now()) @db.Timestamptz(6)
+  completed_at   DateTime?   @db.Timestamptz(6)
+  created_at     DateTime?   @default(now()) @db.Timestamptz(6)
+  customers      customers?  @relation(fields: [customer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  orders         orders      @relation(fields: [order_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  restaurants    restaurants @relation(fields: [restaurant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([order_id], map: "idx_payments_order")
+  @@index([status], map: "idx_payments_status")
+}
+
+model priority_events {
+  id                                                                String       @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  table_id                                                          String       @db.Uuid
+  winning_reservation_id                                            String       @db.Uuid
+  losing_reservation_id                                             String       @db.Uuid
+  winner_fill_ratio                                                 Decimal      @db.Decimal(5, 2)
+  loser_fill_ratio                                                  Decimal      @db.Decimal(5, 2)
+  resolved_at                                                       DateTime?    @default(now()) @db.Timestamptz(6)
+  reservations_priority_events_losing_reservation_idToreservations  reservations @relation("priority_events_losing_reservation_idToreservations", fields: [losing_reservation_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  tables                                                            tables       @relation(fields: [table_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  reservations_priority_events_winning_reservation_idToreservations reservations @relation("priority_events_winning_reservation_idToreservations", fields: [winning_reservation_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model reservations {
+  id                                                                   String                @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  restaurant_id                                                        String                @db.Uuid
+  table_id                                                             String?               @db.Uuid
+  customer_id                                                          String?               @db.Uuid
+  reservation_number                                                   String                @unique @db.VarChar(50)
+  guest_name                                                           String                @db.VarChar(255)
+  guest_phone                                                          String?               @db.VarChar(20)
+  party_size                                                           Int
+  booking_type                                                         String                @db.VarChar(50)
+  mode                                                                 String                @db.VarChar(50)
+  booked_for                                                           DateTime?             @db.Timestamptz(6)
+  arrived_at                                                           DateTime?             @db.Timestamptz(6)
+  expires_at                                                           DateTime?             @db.Timestamptz(6)
+  session_token                                                        String?               @unique @db.VarChar(255)
+  status                                                               String?               @default("pending") @db.VarChar(50)
+  fill_ratio                                                           Decimal?              @db.Decimal(5, 2)
+  special_requests                                                     String?
+  created_at                                                           DateTime?             @default(now()) @db.Timestamptz(6)
+  updated_at                                                           DateTime?             @default(now()) @db.Timestamptz(6)
+  table_preference                                                     String?               @db.VarChar(100)
+  special_occasion                                                     String?               @db.VarChar(100)
+  online_preferences                                                   Json?
+  customer_complaints                                                  customer_complaints[]
+  orders                                                               orders[]
+  priority_events_priority_events_losing_reservation_idToreservations  priority_events[]     @relation("priority_events_losing_reservation_idToreservations")
+  priority_events_priority_events_winning_reservation_idToreservations priority_events[]     @relation("priority_events_winning_reservation_idToreservations")
+  customers                                                            customers?            @relation(fields: [customer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  restaurants                                                          restaurants           @relation(fields: [restaurant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tables                                                               tables?               @relation(fields: [table_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([customer_id], map: "idx_reservations_customer")
+  @@index([restaurant_id], map: "idx_reservations_restaurant")
+  @@index([session_token], map: "idx_reservations_session_token")
+  @@index([status], map: "idx_reservations_status")
+}
+
+model restaurants {
+  id              String            @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  name            String            @db.VarChar(255)
+  address         String
+  city            String            @db.VarChar(100)
+  phone           String?           @db.VarChar(20)
+  email           String?           @db.VarChar(255)
+  config_json     Json?             @default("{}")
+  is_active       Boolean?          @default(true)
+  created_at      DateTime?         @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime?         @default(now()) @db.Timestamptz(6)
+  audit_log       audit_log[]
+  branches        branches[]
+  customers       customers[]
+  menu_categories menu_categories[]
+  menu_items      menu_items[]
+  notifications   notifications[]
+  orders          orders[]
+  payments        payments[]
+  reservations    reservations[]
+  reviews         reviews[]
+  staff           staff[]
+  tables          tables[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model reviews {
+  id              String         @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  restaurant_id   String         @db.Uuid
+  order_id        String?        @db.Uuid
+  customer_id     String?        @db.Uuid
+  overall_stars   Decimal?       @db.Decimal(2, 1)
+  food_stars      Decimal?       @db.Decimal(2, 1)
+  service_stars   Decimal?       @db.Decimal(2, 1)
+  comment         String?
+  is_verified     Boolean?       @default(false)
+  submitted_at    DateTime?      @default(now()) @db.Timestamptz(6)
+  created_at      DateTime?      @default(now()) @db.Timestamptz(6)
+  delivery_rating Int?
+  photo_urls      String[]
+  is_anonymous    Boolean?       @default(false)
+  item_reviews    item_reviews[]
+  customers       customers?     @relation(fields: [customer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  orders          orders?        @relation(fields: [order_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  restaurants     restaurants    @relation(fields: [restaurant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([customer_id], map: "idx_reviews_customer")
+  @@index([restaurant_id], map: "idx_reviews_restaurant")
+}
+
+model staff {
+  id                       String                     @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  restaurant_id            String                     @db.Uuid
+  employee_id              String?                    @unique @db.VarChar(50)
+  full_name                String                     @db.VarChar(255)
+  email                    String?                    @unique @db.VarChar(255)
+  phone                    String?                    @db.VarChar(20)
+  password_hash            String?                    @db.VarChar(255)
+  pin_hash                 String?                    @db.VarChar(255)
+  role                     String                     @db.VarChar(50)
+  is_active                Boolean?                   @default(true)
+  last_login_at            DateTime?                  @db.Timestamptz(6)
+  created_at               DateTime?                  @default(now()) @db.Timestamptz(6)
+  updated_at               DateTime?                  @default(now()) @db.Timestamptz(6)
+  complaint_status_history complaint_status_history[]
+  customer_complaints      customer_complaints[]
+  restaurants              restaurants                @relation(fields: [restaurant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([email], map: "idx_staff_email")
+  @@index([restaurant_id], map: "idx_staff_restaurant")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model tables {
+  id              String            @id(map: "restaurant_tables_pkey") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  table_number    Int               @unique(map: "restaurant_tables_table_number_key")
+  table_name      String?           @db.VarChar(50)
+  capacity        Int
+  location        String?           @db.VarChar(100)
+  qr_code_data    String?
+  is_active       Boolean?          @default(true)
+  created_at      DateTime?         @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime?         @default(now()) @db.Timestamptz(6)
+  restaurant_id   String            @db.Uuid
+  branch_id       String?           @db.Uuid
+  section         String?           @db.VarChar(100)
+  coord_x         Decimal?          @db.Decimal(10, 2)
+  coord_y         Decimal?          @db.Decimal(10, 2)
+  status          String?           @default("available") @db.VarChar(50)
+  orders          orders[]
+  priority_events priority_events[]
+  reservations    reservations[]
+  branches        branches?         @relation(fields: [branch_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  restaurants     restaurants       @relation(fields: [restaurant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([is_active], map: "idx_restaurant_tables_active", where: raw("(is_active = true)"))
+  @@index([table_number], map: "idx_restaurant_tables_number")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model session_members {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  session_id     String         @db.Uuid
+  member_id      String         @unique @db.VarChar(50)
+  member_name    String?        @db.VarChar(100)
+  is_host        Boolean?       @default(false)
+  device_info    Json?
+  joined_at      DateTime?      @default(now()) @db.Timestamptz(6)
+  last_active_at DateTime?      @default(now()) @db.Timestamptz(6)
+  active_cart    Json?          @default("[]")
+  table_sessions table_sessions @relation(fields: [session_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([session_id, is_host], map: "idx_session_members_host", where: raw("(is_host = true)"))
+  @@index([member_id], map: "idx_session_members_member")
+  @@index([session_id], map: "idx_session_members_session")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model table_sessions {
+  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  session_code    String            @unique @db.VarChar(12)
+  table_number    Int
+  phone_number    String            @db.VarChar(20)
+  guest_name      String?           @db.VarChar(100)
+  party_size      Int?              @default(1)
+  status          String?           @default("active") @db.VarChar(20)
+  qr_code_data    String?
+  share_url       String?
+  total_amount    Decimal?          @default(0.00) @db.Decimal(10, 2)
+  created_at      DateTime?         @default(now()) @db.Timestamptz(6)
+  expires_at      DateTime?         @default(dbgenerated("(CURRENT_TIMESTAMP + '04:00:00'::interval)")) @db.Timestamptz(6)
+  completed_at    DateTime?         @db.Timestamptz(6)
+  updated_at      DateTime?         @default(now()) @db.Timestamptz(6)
+  orders          orders[]
+  session_members session_members[]
+
+  @@index([status, expires_at], map: "idx_table_sessions_active", where: raw("((status)::text = 'active'::text)"))
+  @@index([session_code], map: "idx_table_sessions_code")
+  @@index([created_at(sort: Desc)], map: "idx_table_sessions_created")
+  @@index([phone_number], map: "idx_table_sessions_phone")
+  @@index([status], map: "idx_table_sessions_status")
+  @@index([table_number], map: "idx_table_sessions_table")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model waiting_queue {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  phone_number          String    @db.VarChar(20)
+  guest_name            String    @db.VarChar(100)
+  party_size            Int
+  status                String?   @default("waiting") @db.VarChar(20)
+  assigned_table_number Int?
+  session_code          String?   @db.VarChar(12)
+  joined_at             DateTime? @default(now()) @db.Timestamptz(6)
+  notified_at           DateTime? @db.Timestamptz(6)
+  seated_at             DateTime? @db.Timestamptz(6)
+  updated_at            DateTime? @default(now()) @db.Timestamptz(6)
+
+  @@index([joined_at], map: "idx_waiting_queue_joined")
+  @@index([phone_number], map: "idx_waiting_queue_phone")
+  @@index([status], map: "idx_waiting_queue_status")
+}
+
+model order_history {
+  id                 String               @id @db.Uuid
+  restaurant_id      String               @db.Uuid
+  reservation_id     String?              @db.Uuid
+  table_id           String?              @db.Uuid
+  customer_id        String?              @db.Uuid
+  order_number       String               @db.VarChar(50)
+  external_order_id  String?              @db.VarChar(255)
+  order_type         String               @db.VarChar(50)
+  channel            String               @db.VarChar(50)
+  actor_id           String?              @db.Uuid
+  guest_name         String?              @db.VarChar(255)
+  guest_phone        String?              @db.VarChar(20)
+  status             String?              @db.VarChar(50)
+  payment_status     String?              @db.VarChar(50)
+  ordered_at         DateTime?            @db.Timestamptz(6)
+  preparing_at       DateTime?            @db.Timestamptz(6)
+  ready_at           DateTime?            @db.Timestamptz(6)
+  served_at          DateTime?            @db.Timestamptz(6)
+  subtotal_amount    Decimal              @db.Decimal(12, 2)
+  tax_amount         Decimal?             @db.Decimal(12, 2)
+  total_amount       Decimal              @db.Decimal(12, 2)
+  payment_method     String?              @db.VarChar(50)
+  chef_note          String?
+  session_id         String?              @db.Uuid
+  member_id          String?              @db.VarChar(50)
+  is_session_order   Boolean?
+  created_at         DateTime?            @db.Timestamptz(6)
+  updated_at         DateTime?            @db.Timestamptz(6)
+  archived_at        DateTime?            @default(now()) @db.Timestamptz(6)
+  discount_percent   Decimal?             @default(0.00) @db.Decimal(5, 2)
+  accepted_by_id     String?              @db.Uuid
+  prepared_by_id     String?              @db.Uuid
+  served_by_id       String?              @db.Uuid
+  order_item_history order_item_history[]
+}
+
+model order_item_history {
+  id                  String        @id @db.Uuid
+  order_id            String        @db.Uuid
+  menu_item_id        String?       @db.Uuid
+  item_name           String        @db.VarChar(255)
+  quantity            Int
+  unit_price          Decimal       @db.Decimal(10, 2)
+  line_total          Decimal       @db.Decimal(12, 2)
+  customisations_json Json?
+  chef_note           String?
+  item_status         String?       @db.VarChar(50)
+  created_at          DateTime?     @db.Timestamptz(6)
+  order_history       order_history @relation(fields: [order_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model complaint_status_history {
+  id                  String              @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  complaint_id        String              @db.Uuid
+  old_status          String?             @db.VarChar(50)
+  new_status          String              @db.VarChar(50)
+  changed_by          String?             @db.Uuid
+  notes               String?
+  created_at          DateTime?           @default(now()) @db.Timestamptz(6)
+  staff               staff?              @relation(fields: [changed_by], references: [id], onUpdate: NoAction)
+  customer_complaints customer_complaints @relation(fields: [complaint_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([complaint_id], map: "idx_complaint_status_history_complaint")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model customer_addresses {
+  id            String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  customer_id   String    @db.Uuid
+  address_type  String    @db.VarChar(50)
+  address_line1 String    @db.VarChar(255)
+  address_line2 String?   @db.VarChar(255)
+  city          String    @db.VarChar(100)
+  state         String?   @db.VarChar(100)
+  postal_code   String    @db.VarChar(20)
+  latitude      Decimal?  @db.Decimal(10, 8)
+  longitude     Decimal?  @db.Decimal(11, 8)
+  is_default    Boolean?  @default(false)
+  is_active     Boolean?  @default(true)
+  created_at    DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime? @default(now()) @db.Timestamptz(6)
+  customers     customers @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([customer_id], map: "idx_customer_addresses_customer", where: raw("(is_active = true)"))
+  @@index([customer_id, is_default], map: "idx_customer_addresses_default", where: raw("(is_default = true)"))
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model customer_complaints {
+  id                       String                     @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  customer_id              String                     @db.Uuid
+  order_id                 String?                    @db.Uuid
+  reservation_id           String?                    @db.Uuid
+  complaint_number         String?                    @unique @db.VarChar(50)
+  complaint_type           String                     @db.VarChar(100)
+  priority                 String?                    @default("medium") @db.VarChar(50)
+  subject                  String                     @db.VarChar(255)
+  description              String
+  photo_urls               String[]
+  video_urls               String[]
+  status                   String?                    @default("open") @db.VarChar(50)
+  assigned_to              String?                    @db.Uuid
+  resolution_notes         String?
+  compensation_offered     String?                    @db.VarChar(255)
+  compensation_amount      Decimal?                   @db.Decimal(10, 2)
+  resolution_rating        Decimal?                   @db.Decimal(2, 1)
+  resolution_feedback      String?
+  submitted_at             DateTime?                  @default(now()) @db.Timestamptz(6)
+  acknowledged_at          DateTime?                  @db.Timestamptz(6)
+  resolved_at              DateTime?                  @db.Timestamptz(6)
+  closed_at                DateTime?                  @db.Timestamptz(6)
+  created_at               DateTime?                  @default(now()) @db.Timestamptz(6)
+  updated_at               DateTime?                  @default(now()) @db.Timestamptz(6)
+  complaint_status_history complaint_status_history[]
+  staff                    staff?                     @relation(fields: [assigned_to], references: [id], onUpdate: NoAction)
+  customers                customers                  @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  orders                   orders?                    @relation(fields: [order_id], references: [id], onUpdate: NoAction)
+  reservations             reservations?              @relation(fields: [reservation_id], references: [id], onUpdate: NoAction)
+
+  @@index([assigned_to], map: "idx_customer_complaints_assigned", where: raw("(assigned_to IS NOT NULL)"))
+  @@index([customer_id], map: "idx_customer_complaints_customer")
+  @@index([status], map: "idx_customer_complaints_open", where: raw("((status)::text = ANY ((ARRAY['open'::character varying, 'acknowledged'::character varying, 'investigating'::character varying])::text[]))"))
+  @@index([order_id], map: "idx_customer_complaints_order")
+  @@index([priority], map: "idx_customer_complaints_priority")
+  @@index([status, priority], map: "idx_customer_complaints_status")
+  @@index([complaint_type], map: "idx_customer_complaints_type")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model review_reminders {
+  id                     String    @id @default(dbgenerated("uuid_generate_v4()")) @db.Uuid
+  order_id               String    @db.Uuid
+  customer_id            String    @db.Uuid
+  reminder_delay_minutes Int
+  scheduled_for          DateTime  @db.Timestamptz(6)
+  status                 String?   @default("scheduled") @db.VarChar(50)
+  sent_at                DateTime? @db.Timestamptz(6)
+  email_sent             Boolean?  @default(false)
+  sms_sent               Boolean?  @default(false)
+  app_notification_sent  Boolean?  @default(false)
+  created_at             DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at             DateTime? @default(now()) @db.Timestamptz(6)
+  customers              customers @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  orders                 orders    @relation(fields: [order_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([customer_id], map: "idx_review_reminders_customer")
+  @@index([order_id], map: "idx_review_reminders_order")
+  @@index([scheduled_for, status], map: "idx_review_reminders_scheduled", where: raw("((status)::text = 'scheduled'::text)"))
+  @@index([status], map: "idx_review_reminders_status")
+}
